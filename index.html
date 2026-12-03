@@ -434,6 +434,7 @@ button,input,select,textarea{font-family:inherit}
     <button data-tab="lanc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v4M16 2v4"/><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M3 10h18M9 16h.01M12 16h.01M15 16h.01"/></svg> Lançamentos</button>
     <button data-tab="caixinhas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h3l2-3h4l2 3h3a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2Z"/><circle cx="12" cy="14" r="3"/></svg> Caixinhas</button>
     <button data-tab="anual"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 16l4-4 4 4 5-5"/></svg> Visão anual</button>
+    <button data-tab="acerto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg> Acerto Salário</button>
   </nav>
   <div class="quote">
     <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 10v10h7V10H5V7h5V3H3zm11 0v10h7V10h-5V7h5V3h-7z"/></svg>
@@ -609,10 +610,120 @@ button,input,select,textarea{font-family:inherit}
   </div>
 </section>
 
+<!-- ============= VIEW ACERTO SALÁRIO ============= -->
+<section id="view-acerto" class="view">
+
+  <!-- KPIs do acerto -->
+  <div class="kpi-grid" style="grid-template-columns:repeat(3,1fr);margin-bottom:20px">
+    <div class="kpi"><div class="kpi-head"><div class="kpi-ic ic-blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></div><div class="label">Salário base</div></div><div class="value num" id="ac-salario">—</div></div>
+    <div class="kpi"><div class="kpi-head"><div class="kpi-ic ic-red"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M8 12h8"/></svg></div><div class="label">Total abatido</div></div><div class="value num" id="ac-abatido">—</div></div>
+    <div class="kpi"><div class="kpi-head"><div class="kpi-ic ic-emerald"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></div><div class="label">Líquido a receber</div></div><div class="value num" id="ac-liquido">—</div></div>
+  </div>
+
+  <!-- Salário base -->
+  <div class="card" style="margin-bottom:16px">
+    <div class="card-head">
+      <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg> Salário bruto combinado</h3>
+    </div>
+    <div class="card-body" style="padding:16px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap">
+      <label style="font-size:13px;font-weight:500;color:var(--muted)">Valor (R$)</label>
+      <input id="acSalarioInput" type="text" inputmode="decimal" placeholder="7.000" style="border:1px solid var(--border);border-radius:var(--r-sm);padding:10px 14px;font-size:16px;font-weight:700;width:160px;font-family:inherit;font-variant-numeric:tabular-nums;color:var(--indigo);outline:none">
+      <span style="font-size:12px;color:var(--muted)">Altere quando o salário mudar</span>
+    </div>
+  </div>
+
+  <div class="chart-row" style="align-items:flex-start">
+
+    <!-- Abatimentos -->
+    <div class="card" style="flex:1;min-width:0">
+      <div class="card-head">
+        <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M8 12h8"/></svg> Abatimentos do salário</h3>
+        <button class="btn secondary" id="btnNovoAbatimento" style="padding:7px 12px;font-size:12px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg> Adicionar</button>
+      </div>
+      <div id="abatimentoList" class="lanc-list"></div>
+      <div style="padding:14px 20px;border-top:1px solid var(--border-soft);display:flex;justify-content:space-between;align-items:center">
+        <span style="font-size:13px;font-weight:600;color:var(--muted)">Total abatido</span>
+        <span class="num" id="abatimentoTotal" style="font-size:16px;font-weight:700;color:var(--bad)">R$ 0,00</span>
+      </div>
+    </div>
+
+    <!-- Parcelados -->
+    <div class="card" style="flex:1;min-width:0">
+      <div class="card-head">
+        <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg> Itens parcelados</h3>
+        <button class="btn secondary" id="btnNovoParcelado" style="padding:7px 12px;font-size:12px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg> Adicionar</button>
+      </div>
+      <div id="parceladoList" class="lanc-list"></div>
+      <div style="padding:14px 20px;border-top:1px solid var(--border-soft);display:flex;justify-content:space-between;align-items:center">
+        <span style="font-size:13px;font-weight:600;color:var(--muted)">Saldo total devedor</span>
+        <span class="num" id="parceladoTotal" style="font-size:16px;font-weight:700;color:var(--indigo)">R$ 0,00</span>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Resultado final -->
+  <div class="card" style="margin-top:16px">
+    <div class="card-head"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg> Resumo do acerto</h3></div>
+    <div class="card-body" style="padding:20px">
+      <div style="display:flex;flex-direction:column;gap:10px;max-width:400px">
+        <div style="display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border-soft)">
+          <span style="font-size:14px;color:var(--muted)">Salário base</span>
+          <span class="num" id="res-salario" style="font-weight:600">—</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border-soft)">
+          <span style="font-size:14px;color:var(--bad)">( − ) Total abatido</span>
+          <span class="num" id="res-abatido" style="font-weight:600;color:var(--bad)">—</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;padding:14px 0;border-top:2px solid var(--border)">
+          <span style="font-size:16px;font-weight:700">🏦 Líquido a receber</span>
+          <span class="num" id="res-liquido" style="font-size:18px;font-weight:800;color:var(--good)">—</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</section>
+
 </main>
 </div>
 
 <button class="fab" id="fabAdd" aria-label="Adicionar">+</button>
+
+<!-- Modal Abatimento -->
+<div class="modal-bg" id="modalAbatBg">
+  <div class="modal">
+    <h3 id="abatModalTitle">Novo abatimento</h3>
+    <div class="field"><label>Descrição</label><input id="abatDesc" type="text" placeholder="Ex: Parcela lote"></div>
+    <div class="field num"><label>Valor (R$)</label><input id="abatValor" type="text" inputmode="decimal" placeholder="0,00"></div>
+    <div class="field"><label>Observação</label><input id="abatObs" type="text" placeholder="Opcional"></div>
+    <div class="modal-actions">
+      <button type="button" id="abatCancel">Cancelar</button>
+      <button type="button" class="delete" id="abatDelete" hidden>Excluir</button>
+      <button type="button" class="save" id="abatSave">Salvar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Parcelado -->
+<div class="modal-bg" id="modalParcBg">
+  <div class="modal">
+    <h3 id="parcModalTitle">Novo item parcelado</h3>
+    <div class="field"><label>Descrição</label><input id="parcDesc" type="text" placeholder="Ex: iPhone 12x"></div>
+    <div class="field num"><label>Valor total (R$)</label><input id="parcTotal" type="text" inputmode="decimal" placeholder="0,00"></div>
+    <div class="field-row">
+      <div class="field num"><label>Nº parcelas</label><input id="parcN" type="number" min="1" placeholder="12"></div>
+      <div class="field num"><label>Pagas</label><input id="parcPagas" type="number" min="0" placeholder="0"></div>
+    </div>
+    <div class="field"><label>Conta/Cartão</label><input id="parcConta" type="text" placeholder="Ex: Cartão XP"></div>
+    <div class="field"><label>Observação</label><input id="parcObs" type="text" placeholder="Opcional"></div>
+    <div class="modal-actions">
+      <button type="button" id="parcCancel">Cancelar</button>
+      <button type="button" class="delete" id="parcDelete" hidden>Excluir</button>
+      <button type="button" class="save" id="parcSave">Salvar</button>
+    </div>
+  </div>
+</div>
 
 <!-- Modal lanç -->
 <div class="modal-bg" id="modalBg">
@@ -841,6 +952,10 @@ let state = {
   catsOcultas: [],    // categorias ocultas do dashboard (ainda contam nos cálculos)
   catsExcluidas: [],  // categorias explicitamente excluídas pelo usuário (não reaparecem)
   caixinhas: [],
+  // Acerto Salário
+  acertoSalario: 0,       // salário base
+  acertoAbatimentos: [],  // [{id,desc,valor,obs}]
+  acertoParcelados: [],   // [{id,desc,total,n,pagas,conta,obs}]
   tab: "mes", mes: new Date().toISOString().slice(0,7), anoView: new Date().getFullYear(),
   editingLancId: null, editingCxId: null,
   dirty: false,  // marca "alterações não salvas"
@@ -1531,15 +1646,185 @@ function renderAnual() {
   document.getElementById("insightsList").innerHTML = ins.map(i=>`<div class="insight ${i.cls}"><div class="ic">${i.ic}</div><div class="txt">${i.txt}</div></div>`).join("") || `<div class="empty">Sem insights ainda.</div>`;
 }
 
-function renderAll() { renderMes(); renderCaixinhas(); renderAnual(); renderLancAll(); updatePageTitle(); updateEmptyBanner(); updateSaveLabel(); }
+// ===================== ACERTO SALÁRIO =====================
+function fmtBRLAc(v) { return "R$ " + (v||0).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2}); }
+
+function calcAcerto() {
+  const sal = state.acertoSalario || 0;
+  const abatido = (state.acertoAbatimentos||[]).reduce((s,a)=>s+(+a.valor||0),0);
+  const liquido = sal - abatido;
+  return {sal, abatido, liquido};
+}
+
+function renderAcerto() {
+  const {sal, abatido, liquido} = calcAcerto();
+
+  // KPIs
+  document.getElementById("ac-salario").textContent  = fmtBRLAc(sal);
+  document.getElementById("ac-abatido").textContent  = fmtBRLAc(abatido);
+  const kLiq = document.getElementById("ac-liquido");
+  kLiq.textContent = fmtBRLAc(liquido);
+  kLiq.style.color = liquido >= 0 ? "var(--good)" : "var(--bad)";
+
+  // Input salário
+  const inp = document.getElementById("acSalarioInput");
+  if (document.activeElement !== inp) {
+    inp.value = sal > 0 ? sal.toLocaleString("pt-BR",{minimumFractionDigits:0,maximumFractionDigits:2}) : "";
+  }
+
+  // Lista abatimentos
+  const listAb = document.getElementById("abatimentoList");
+  if (!state.acertoAbatimentos || state.acertoAbatimentos.length === 0) {
+    listAb.innerHTML = `<div style="padding:20px;text-align:center;color:var(--muted);font-size:13px">Nenhum abatimento cadastrado</div>`;
+  } else {
+    listAb.innerHTML = state.acertoAbatimentos.map(a => `
+      <div class="lanc-item" data-id="${a.id}" style="cursor:pointer" onclick="openAbatModal('${a.id}')">
+        <div class="lanc-ic ic-red"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M8 12h8"/></svg></div>
+        <div class="lanc-info">
+          <div class="lanc-desc">${a.desc}</div>
+          ${a.obs ? `<div class="lanc-sub">${a.obs}</div>` : ""}
+        </div>
+        <div class="lanc-val neg">${fmtBRLAc(a.valor)}</div>
+      </div>`).join("");
+  }
+  document.getElementById("abatimentoTotal").textContent = fmtBRLAc(abatido);
+
+  // Lista parcelados
+  const listPa = document.getElementById("parceladoList");
+  if (!state.acertoParcelados || state.acertoParcelados.length === 0) {
+    listPa.innerHTML = `<div style="padding:20px;text-align:center;color:var(--muted);font-size:13px">Nenhum item parcelado</div>`;
+  } else {
+    listPa.innerHTML = state.acertoParcelados.map(p => {
+      const vParc = p.n > 0 ? (p.total / p.n) : 0;
+      const saldo = Math.max(0, p.total - (p.pagas * vParc));
+      const restantes = Math.max(0, (p.n||0) - (p.pagas||0));
+      return `
+      <div class="lanc-item" data-id="${p.id}" style="cursor:pointer" onclick="openParcModal('${p.id}')">
+        <div class="lanc-ic ic-blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg></div>
+        <div class="lanc-info">
+          <div class="lanc-desc">${p.desc}</div>
+          <div class="lanc-sub">${p.pagas||0}/${p.n||0} pagas · ${restantes} restante${restantes!==1?"s":""} · ${p.conta||""}</div>
+        </div>
+        <div class="lanc-val" style="color:var(--indigo)">${fmtBRLAc(saldo)}</div>
+      </div>`;
+    }).join("");
+  }
+  const totalSaldo = (state.acertoParcelados||[]).reduce((s,p)=>{
+    const vp = p.n > 0 ? p.total/p.n : 0;
+    return s + Math.max(0, p.total - (p.pagas||0)*vp);
+  },0);
+  document.getElementById("parceladoTotal").textContent = fmtBRLAc(totalSaldo);
+
+  // Resumo
+  document.getElementById("res-salario").textContent = fmtBRLAc(sal);
+  document.getElementById("res-abatido").textContent = fmtBRLAc(abatido);
+  const resLiq = document.getElementById("res-liquido");
+  resLiq.textContent = fmtBRLAc(liquido);
+  resLiq.style.color = liquido >= 0 ? "var(--good)" : "var(--bad)";
+}
+
+// Input salário
+document.getElementById("acSalarioInput").addEventListener("blur", e => {
+  const raw = parseFloat(String(e.target.value).replace(/\./g,"").replace(",",".")) || 0;
+  state.acertoSalario = raw;
+  e.target.value = raw > 0 ? raw.toLocaleString("pt-BR",{minimumFractionDigits:0,maximumFractionDigits:2}) : "";
+  save(); renderAcerto();
+});
+document.getElementById("acSalarioInput").addEventListener("keydown", e => { if (e.key === "Enter") e.target.blur(); });
+document.getElementById("acSalarioInput").addEventListener("focus", e => {
+  const v = state.acertoSalario || 0;
+  e.target.value = v > 0 ? v : "";
+});
+
+// ── Modal Abatimento ──
+let editingAbatId = null;
+function openAbatModal(id) {
+  editingAbatId = id || null;
+  const item = id ? (state.acertoAbatimentos||[]).find(a=>a.id===id) : null;
+  document.getElementById("abatModalTitle").textContent = item ? "Editar abatimento" : "Novo abatimento";
+  document.getElementById("abatDesc").value  = item ? item.desc  : "";
+  document.getElementById("abatValor").value = item ? item.valor.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2}) : "";
+  document.getElementById("abatObs").value   = item ? (item.obs||"") : "";
+  document.getElementById("abatDelete").hidden = !item;
+  document.getElementById("modalAbatBg").classList.add("open");
+  setTimeout(()=>document.getElementById("abatDesc").focus(),50);
+}
+function closeAbatModal() { document.getElementById("modalAbatBg").classList.remove("open"); editingAbatId=null; }
+document.getElementById("btnNovoAbatimento").addEventListener("click", ()=>openAbatModal(null));
+document.getElementById("abatCancel").addEventListener("click", closeAbatModal);
+document.getElementById("modalAbatBg").addEventListener("click", e=>{ if(e.target.id==="modalAbatBg") closeAbatModal(); });
+document.getElementById("abatSave").addEventListener("click", ()=>{
+  const desc  = document.getElementById("abatDesc").value.trim();
+  if (!desc) { toast("Informe uma descrição"); return; }
+  const valor = parseFloat(String(document.getElementById("abatValor").value).replace(/\./g,"").replace(",",".")) || 0;
+  const obs   = document.getElementById("abatObs").value.trim();
+  if (!state.acertoAbatimentos) state.acertoAbatimentos = [];
+  if (editingAbatId) {
+    const idx = state.acertoAbatimentos.findIndex(a=>a.id===editingAbatId);
+    if (idx>=0) state.acertoAbatimentos[idx] = {id:editingAbatId, desc, valor, obs};
+  } else {
+    state.acertoAbatimentos.push({id:uid(), desc, valor, obs});
+  }
+  save(); closeAbatModal(); renderAcerto(); toast(editingAbatId ? "Atualizado" : "Abatimento adicionado");
+});
+document.getElementById("abatDelete").addEventListener("click", ()=>{
+  if (!editingAbatId) return;
+  state.acertoAbatimentos = (state.acertoAbatimentos||[]).filter(a=>a.id!==editingAbatId);
+  save(); closeAbatModal(); renderAcerto(); toast("Excluído");
+});
+
+// ── Modal Parcelado ──
+let editingParcId = null;
+function openParcModal(id) {
+  editingParcId = id || null;
+  const item = id ? (state.acertoParcelados||[]).find(p=>p.id===id) : null;
+  document.getElementById("parcModalTitle").textContent = item ? "Editar parcelado" : "Novo item parcelado";
+  document.getElementById("parcDesc").value  = item ? item.desc  : "";
+  document.getElementById("parcTotal").value = item ? item.total.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2}) : "";
+  document.getElementById("parcN").value     = item ? item.n     : "";
+  document.getElementById("parcPagas").value = item ? item.pagas : "";
+  document.getElementById("parcConta").value = item ? (item.conta||"") : "";
+  document.getElementById("parcObs").value   = item ? (item.obs||"")   : "";
+  document.getElementById("parcDelete").hidden = !item;
+  document.getElementById("modalParcBg").classList.add("open");
+  setTimeout(()=>document.getElementById("parcDesc").focus(),50);
+}
+function closeParcModal() { document.getElementById("modalParcBg").classList.remove("open"); editingParcId=null; }
+document.getElementById("btnNovoParcelado").addEventListener("click", ()=>openParcModal(null));
+document.getElementById("parcCancel").addEventListener("click", closeParcModal);
+document.getElementById("modalParcBg").addEventListener("click", e=>{ if(e.target.id==="modalParcBg") closeParcModal(); });
+document.getElementById("parcSave").addEventListener("click", ()=>{
+  const desc  = document.getElementById("parcDesc").value.trim();
+  if (!desc) { toast("Informe uma descrição"); return; }
+  const total = parseFloat(String(document.getElementById("parcTotal").value).replace(/\./g,"").replace(",",".")) || 0;
+  const n     = parseInt(document.getElementById("parcN").value) || 1;
+  const pagas = parseInt(document.getElementById("parcPagas").value) || 0;
+  const conta = document.getElementById("parcConta").value.trim();
+  const obs   = document.getElementById("parcObs").value.trim();
+  if (!state.acertoParcelados) state.acertoParcelados = [];
+  if (editingParcId) {
+    const idx = state.acertoParcelados.findIndex(p=>p.id===editingParcId);
+    if (idx>=0) state.acertoParcelados[idx] = {id:editingParcId, desc, total, n, pagas, conta, obs};
+  } else {
+    state.acertoParcelados.push({id:uid(), desc, total, n, pagas, conta, obs});
+  }
+  save(); closeParcModal(); renderAcerto(); toast(editingParcId ? "Atualizado" : "Parcelado adicionado");
+});
+document.getElementById("parcDelete").addEventListener("click", ()=>{
+  if (!editingParcId) return;
+  state.acertoParcelados = (state.acertoParcelados||[]).filter(p=>p.id!==editingParcId);
+  save(); closeParcModal(); renderAcerto(); toast("Excluído");
+});
+
+function renderAll() { renderMes(); renderCaixinhas(); renderAnual(); renderLancAll(); renderAcerto(); updatePageTitle(); updateEmptyBanner(); updateSaveLabel(); }
 function updateEmptyBanner() {
   const el = document.getElementById("emptyBanner");
   if (!el) return;
   el.style.display = state.lancamentos.length === 0 ? "flex" : "none";
 }
 function updatePageTitle() {
-  const title={mes:fmtMonth(state.mes),lanc:"Lançamentos",caixinhas:"Caixinhas",anual:"Visão anual · "+state.anoView}[state.tab];
-  const sub={mes:"Defina o planejado e acompanhe o realizado em tempo real",lanc:"Gerencie todas as receitas e despesas",caixinhas:"Organize e conquiste suas metas",anual:"Comparativos, gráficos e insights"}[state.tab];
+  const title={mes:fmtMonth(state.mes),lanc:"Lançamentos",caixinhas:"Caixinhas",anual:"Visão anual · "+state.anoView,acerto:"Acerto Salário"}[state.tab];
+  const sub={mes:"Defina o planejado e acompanhe o realizado em tempo real",lanc:"Gerencie todas as receitas e despesas",caixinhas:"Organize e conquiste suas metas",anual:"Comparativos, gráficos e insights",acerto:"Controle de abatimentos, parcelados e líquido a receber"}[state.tab];
   document.getElementById("pageTitle").textContent = title;
   document.getElementById("pageSub").textContent = sub;
 }
@@ -2170,6 +2455,23 @@ async function parseAndLoadBuffer(buf) {
       }
     });
   }
+  // Lê aba AcertoSalario
+  if (wb.Sheets["AcertoSalario"]) {
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets["AcertoSalario"], {header:1});
+    rows.forEach(r => {
+      if (!r || !r[0]) return;
+      const chave = String(r[0]).trim();
+      if (chave === "Salario") state.acertoSalario = parseFloat(r[1]) || 0;
+      if (chave === "Abatimento" && r[1]) {
+        if (!state.acertoAbatimentos) state.acertoAbatimentos = [];
+        state.acertoAbatimentos.push({id:uid(), desc:String(r[1]).trim(), valor:parseFloat(r[2])||0, obs:r[3]?String(r[3]).trim():""});
+      }
+      if (chave === "Parcelado" && r[1]) {
+        if (!state.acertoParcelados) state.acertoParcelados = [];
+        state.acertoParcelados.push({id:uid(), desc:String(r[1]).trim(), total:parseFloat(r[2])||0, n:parseInt(r[3])||1, pagas:parseInt(r[4])||0, conta:r[5]?String(r[5]).trim():"", obs:r[6]?String(r[6]).trim():""});
+      }
+    });
+  }
   // Garantir que Cartões nunca fiquem ocultos (remove da lista de ocultas)
   const nomesCartoes = CATEGORIAS.filter(c => c.grupo === "Cartões").map(c => c.nome);
   state.catsOcultas = (state.catsOcultas||[]).filter(c => !nomesCartoes.includes(c));
@@ -2214,6 +2516,13 @@ async function buildWorkbookBlob() {
   (state.ordemMetas||[]).forEach((c,i) => cfgdata.push(["OrdemCat", c, i]));
   const ws5 = XLSX.utils.aoa_to_sheet(cfgdata); ws5["!cols"]=[{wch:14},{wch:28},{wch:16},{wch:10}];
   XLSX.utils.book_append_sheet(wb, ws5, "Config");
+  // Aba AcertoSalario
+  const acdata = [["Chave","Desc","Valor","Extra1","Extra2","Extra3","Extra4"]];
+  acdata.push(["Salario","",state.acertoSalario||0]);
+  (state.acertoAbatimentos||[]).forEach(a=>acdata.push(["Abatimento",a.desc,a.valor,"",a.obs||""]));
+  (state.acertoParcelados||[]).forEach(p=>acdata.push(["Parcelado",p.desc,p.total,p.n,p.pagas,p.conta||"",p.obs||""]));
+  const ws6 = XLSX.utils.aoa_to_sheet(acdata); ws6["!cols"]=[{wch:12},{wch:28},{wch:14},{wch:10},{wch:10},{wch:16},{wch:24}];
+  XLSX.utils.book_append_sheet(wb, ws6, "AcertoSalario");
   const out=XLSX.write(wb,{bookType:"xlsx",type:"array"});
   return new Blob([out],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
 }
