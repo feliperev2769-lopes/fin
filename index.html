@@ -1755,6 +1755,16 @@ document.getElementById("acSalarioInput").addEventListener("keydown", e => { if 
 document.getElementById("acertoParcelado").addEventListener("change", e => {
   document.getElementById("acertoParcFields").style.display = e.target.checked ? "" : "none";
 });
+// Máscara monetária para o valor do acerto (igual ao modal de lançamentos)
+document.getElementById("acertoValor").addEventListener("input", e => {
+  const el = e.target;
+  let digits = el.value.replace(/\D/g, "");
+  if (!digits) { el.value = ""; return; }
+  const cents = parseInt(digits, 10);
+  const reais = Math.floor(cents / 100);
+  const centsPart = cents % 100;
+  el.value = reais.toLocaleString("pt-BR") + "," + String(centsPart).padStart(2, "0");
+});
 document.getElementById("acSalarioInput").addEventListener("focus", e => {
   const v = state.acertoSalario || 0;
   e.target.value = v > 0 ? v : "";
