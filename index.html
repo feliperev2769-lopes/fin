@@ -684,14 +684,25 @@ button,input,select,textarea{font-family:inherit}
     <!-- Tipo: Abatimento ou Recebível -->
     <div class="field">
       <label>Tipo</label>
-      <div style="display:flex;gap:8px;margin-top:4px">
-        <label style="flex:1;display:flex;align-items:center;gap:8px;padding:10px 14px;border:1.5px solid var(--border);border-radius:var(--r-sm);cursor:pointer;font-size:14px;font-weight:500;transition:.15s" id="tipoAbatLabel">
-          <input type="radio" name="acertoTipo" id="tipoAbat" value="Abatimento" style="accent-color:var(--bad)"> <span>Abatimento</span>
-        </label>
-        <label style="flex:1;display:flex;align-items:center;gap:8px;padding:10px 14px;border:1.5px solid var(--border);border-radius:var(--r-sm);cursor:pointer;font-size:14px;font-weight:500;transition:.15s" id="tipoRecLabel">
-          <input type="radio" name="acertoTipo" id="tipoRec" value="Recebivel" style="accent-color:var(--good)"> <span>Recebível</span>
-        </label>
+      <div style="display:flex;gap:8px;margin-top:6px">
+        <button type="button" id="btnTipoAbat" onclick="_setAcertoTipo('Abatimento')"
+          style="flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 10px;border:2px solid var(--border);border-radius:var(--r-sm);background:var(--surface);cursor:pointer;transition:.15s;font-family:inherit">
+          <span style="width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--red-bg,#fee2e2)" id="icAbat">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2.5" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M8 12h8"/></svg>
+          </span>
+          <span style="font-size:13px;font-weight:600;color:var(--text)" id="lblAbat">Abatimento</span>
+          <span style="font-size:11px;color:var(--muted)">desconta do salário</span>
+        </button>
+        <button type="button" id="btnTipoRec" onclick="_setAcertoTipo('Recebivel')"
+          style="flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 10px;border:2px solid var(--border);border-radius:var(--r-sm);background:var(--surface);cursor:pointer;transition:.15s;font-family:inherit">
+          <span style="width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--green-bg,#dcfce7)" id="icRec">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2.5" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12h8"/></svg>
+          </span>
+          <span style="font-size:13px;font-weight:600;color:var(--text)" id="lblRec">Recebível</span>
+          <span style="font-size:11px;color:var(--muted)">soma ao salário</span>
+        </button>
       </div>
+      <input type="hidden" id="acertoTipoVal" value="Abatimento">
     </div>
     <div class="field"><label>Descrição</label><input id="acertoDesc" type="text" placeholder="Ex: Parcela lote, Bônus, etc."></div>
     <div class="field num"><label>Valor (R$)</label><input id="acertoValor" type="text" inputmode="decimal" placeholder="0,00"></div>
@@ -1759,9 +1770,7 @@ function openAcertoModal(id) {
 
   // Tipo
   const tipo = item ? item.tipo : "Abatimento";
-  document.getElementById("tipoAbat").checked = tipo === "Abatimento";
-  document.getElementById("tipoRec").checked  = tipo === "Recebivel";
-  _acertoTipoHighlight();
+  _setAcertoTipo(tipo);
 
   document.getElementById("acertoDesc").value       = item ? item.desc  : "";
   document.getElementById("acertoValor").value       = item ? item.valor.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2}) : "";
@@ -1783,15 +1792,16 @@ function closeAcertoModal() {
   editingAcertoId = null;
 }
 
-function _acertoTipoHighlight() {
-  const isAbat = document.getElementById("tipoAbat").checked;
-  document.getElementById("tipoAbatLabel").style.borderColor = isAbat ? "var(--bad)"  : "var(--border)";
-  document.getElementById("tipoRecLabel").style.borderColor  = !isAbat ? "var(--good)" : "var(--border)";
+function _setAcertoTipo(tipo) {
+  document.getElementById("acertoTipoVal").value = tipo;
+  const isAbat = tipo === "Abatimento";
+  const btnA = document.getElementById("btnTipoAbat");
+  const btnR = document.getElementById("btnTipoRec");
+  btnA.style.borderColor   = isAbat  ? "#ef4444" : "var(--border)";
+  btnA.style.background    = isAbat  ? "#fff1f1" : "var(--surface)";
+  btnR.style.borderColor   = !isAbat ? "#22c55e" : "var(--border)";
+  btnR.style.background    = !isAbat ? "#f0fdf4" : "var(--surface)";
 }
-
-document.querySelectorAll("input[name='acertoTipo']").forEach(r =>
-  r.addEventListener("change", _acertoTipoHighlight)
-);
 
 document.getElementById("btnNovoAcertoItem").addEventListener("click", ()=>openAcertoModal(null));
 document.getElementById("acertoCancel").addEventListener("click", closeAcertoModal);
@@ -1800,7 +1810,7 @@ document.getElementById("modalAcertoBg").addEventListener("click", e=>{ if(e.tar
 document.getElementById("acertoSave").addEventListener("click", ()=>{
   const desc  = document.getElementById("acertoDesc").value.trim();
   if (!desc) { toast("Informe uma descrição"); return; }
-  const tipo  = document.getElementById("tipoAbat").checked ? "Abatimento" : "Recebivel";
+  const tipo  = document.getElementById("acertoTipoVal").value || "Abatimento";
   const valor = parseFloat(String(document.getElementById("acertoValor").value).replace(/\./g,"").replace(",",".")) || 0;
   const recorrente = document.getElementById("acertoRecorrente").checked;
   const parcelado  = document.getElementById("acertoParcelado").checked;
