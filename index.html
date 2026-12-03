@@ -264,6 +264,7 @@ button,input,select,textarea{font-family:inherit}
 .chip.rec{background:var(--info-soft);color:var(--info)}
 .chip.fixa{background:var(--violet-soft);color:var(--violet)}
 .chip.auto{background:var(--emerald-soft);color:var(--emerald)}
+.chip.wpp{background:var(--info-soft);color:var(--info)}
 .empty{padding:40px 20px;text-align:center;color:var(--muted);font-size:13px}
 /* ---- Painel de alertas ---- */
 .badge-alert{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--bad);color:#fff;font-size:11px;font-weight:700;margin-left:8px}
@@ -1019,11 +1020,19 @@ function materializaRecorrentes() {
     } else {
       hardLimit = futureLimit;
     }
+    // Descrição sem o número da parcela ("Azura 02/36" → "azura"), para reconhecer a mesma conta fixa
+    const descBase = s => String(s||"").replace(/\s*\d+\/\d+$/, "").trim().toLowerCase();
+    const descOrig = descBase(orig.obs);
     while (cur<=hardLimit) {
       const ym = cur.getFullYear()+"-"+String(cur.getMonth()+1).padStart(2,"0");
+      // O mês já está coberto se houver a mesma conta fixa — mesmo que o valor ou a forma de pagamento
+      // tenham mudado naquele mês (ex.: a conta veio diferente, ou foi paga por PIX em vez de boleto).
       const has = state.lancamentos.some(l => l.data.startsWith(ym) && (
         l.originalId===orig.id || l.id===orig.id ||
-        (l.categoria===orig.categoria && l.tipo===orig.tipo && l.conta===orig.conta && Math.abs(l.valor - orig.valor) < 0.01)
+        (l.categoria===orig.categoria && l.tipo===orig.tipo && (
+          (l.conta===orig.conta && Math.abs(l.valor - orig.valor) < 0.01) ||
+          descBase(l.obs) === descOrig
+        ))
       ));
       if (!has) {
         const day = Math.min(+orig.data.slice(8,10), daysInMonth(cur.getFullYear(), cur.getMonth()));
@@ -1403,6 +1412,7 @@ function renderAlertList() {
     const cls = l.tipo.toLowerCase();
     const chips = [];
     if (l.recorrente || l.originalId) chips.push(`<span class="chip fixa">↻ fixa</span>`);
+    if (String(l.id||"").startsWith("wpp-")) chips.push(`<span class="chip wpp" title="Lançado pelo robô do WhatsApp">WhatsApp</span>`);
     if (l.status === "Pendente") chips.push(`<span class="chip pendente">pendente</span>`);
 
     return `<div class="lanc ${cls}" data-id="${l.id}">
@@ -1430,6 +1440,7 @@ function renderLancList(id, lancs, limit=null) {
     const chips=[];
     if (l.auto) chips.push(`<span class="chip auto">⚡ auto 10%</span>`);
     if (l.recorrente||l.originalId) chips.push(`<span class="chip fixa">↻ fixa</span>`);
+    if (String(l.id||"").startsWith("wpp-")) chips.push(`<span class="chip wpp" title="Lançado pelo robô do WhatsApp">WhatsApp</span>`);
     if (l.status==="A vencer") chips.push(`<span class="chip vencer">a vencer</span>`);
     else if (l.status==="Pendente") chips.push(`<span class="chip pendente">pendente</span>`);
     else chips.push(`<span class="chip pago">confirmado</span>`);
@@ -2407,47 +2418,183 @@ async function fsPerm(handle, mode) {
 }
 const supportsFS = typeof window !== "undefined" && "showOpenFilePicker" in window;
 
-async function parseAndLoadBuffer(buf) {
+// ===================== COLABORAÇÃO (robô do WhatsApp, outro PC, Excel) =====================
+// Cada lançamento tem um ID fixo gravado na coluna L ("ID") da aba Lançamentos.
+// Ao salvar, o app relê a planilha e junta o que mudou fora dele desde a última leitura
+// (ex.: gastos lançados pelo robô do WhatsApp) em vez de sobrescrever tudo.
+// Regra: quem mexeu por último ganha; se os dois mexeram na mesma linha, vale o que foi feito no app.
+function sigLanc(l) {
+  return JSON.stringify([l.data, l.tipo, l.categoria, Math.round((+l.valor||0)*100), l.conta||"", l.obs||"", l.status||"", !!l.recorrente]);
+}
+function lerLancamentosDoWorkbook(wb) {
+  const lancs = [], idsDoArquivo = new Set();
+  const ws = wb.Sheets["Lançamentos"];
+  if (!ws) return {lancs, idsDoArquivo, temId:false, ok:false};
+  // raw:true preserva Date objects e números; raw:false converte tudo para string (perde datas)
+  const rows = XLSX.utils.sheet_to_json(ws, {header:1, raw:true});
+  let hdr = -1;
+  for (let i=0;i<Math.min(rows.length,20);i++) {
+    const r=rows[i];
+    if (r && String(r[0]).trim()==="Data" && String(r[3]).trim()==="Tipo") {hdr=i;break;}
+  }
+  if (hdr < 0) return {lancs, idsDoArquivo, temId:false, ok:false};
+  const temId = String((rows[hdr]||[])[11]||"").trim().toUpperCase() === "ID";
+  for (let i=hdr+1;i<rows.length;i++) {
+    const r=rows[i]; if(!r||!r[0]) continue;
+    let d=r[0];
+    if (d instanceof Date) {
+      // Ajuste de fuso: usa a data local e arredonda alguns segundos/minutos para o dia certo
+      // (em alguns aparelhos o SheetJS lê 00:00 como 23:59:32 do dia anterior por causa do fuso histórico)
+      const dd = new Date(d.getTime() + 3600000);
+      const yr=dd.getFullYear(), mo=String(dd.getMonth()+1).padStart(2,"0"), dy=String(dd.getDate()).padStart(2,"0");
+      d=`${yr}-${mo}-${dy}`;
+    } else if (typeof d==="number") {
+      // Número serial do Excel — converter via SheetJS
+      const jsDate = XLSX.SSF.parse_date_code(Math.round(d));
+      if (!jsDate) continue;
+      d=`${jsDate.y}-${String(jsDate.m).padStart(2,"0")}-${String(jsDate.d).padStart(2,"0")}`;
+    } else if (typeof d==="string") {
+      if (/^\d{4}-\d{2}-\d{2}/.test(d)) d=d.slice(0,10);
+      else if (/^\d{1,2}\/\d{1,2}\/\d{4}/.test(d)) {const[dd,mm,yy]=d.split("/");d=yy+"-"+mm.padStart(2,"0")+"-"+dd.padStart(2,"0");}
+      else continue;
+    } else continue;
+    const tipo=String(r[3]||"").trim();
+    const cat=String(r[4]||"").trim();
+    const val=parseFloat(r[6])||0;  // 0 é válido (ex: Luz=0 em alguns meses)
+    const conta=String(r[7]||"Conta Corrente").trim();
+    const obs=String(r[8]||"").trim();
+    const status=r[9]||defaultStatusFor(d);
+    const rec=r[10]===true||r[10]==="Sim";
+    // Só pula se não tem tipo ou categoria; valor 0 é válido
+    if (!tipo||!cat) continue;
+    // ID da planilha (coluna L). Sem ID, ou ID repetido (linha copiada no Excel) → ID novo.
+    const idRaw = temId ? r[11] : null;
+    const idArq = (idRaw!=null && String(idRaw).trim()!=="") ? String(idRaw).trim() : null;
+    let id;
+    if (idArq && !idsDoArquivo.has(idArq)) { id = idArq; idsDoArquivo.add(idArq); }
+    else id = uid();
+    lancs.push({id,data:d,tipo,categoria:cat,valor:val,conta,obs,status,recorrente:rec,originalId:null});
+  }
+  return {lancs, idsDoArquivo, temId, ok:true};
+}
+// Junta na memória o que mudou na planilha fora do app desde a última leitura/gravação.
+function juntarAlteracoesExternas(wb) {
+  const res = {novos:0, alterados:0, removidos:0, total:0};
+  const ext = lerLancamentosDoWorkbook(wb);
+  if (!ext.ok) return res;
+  const deles = new Map(ext.lancs.filter(l => ext.idsDoArquivo.has(l.id)).map(l => [l.id, l]));
+  const base = state._base || new Map();
+  const meus = new Map(state.lancamentos.map(l => [l.id, l]));
+  // Linhas daqui que ainda não estão na planilha com ID (lidas sem ID ou criadas agora).
+  // Se a planilha trouxer a MESMA linha com um ID novo (ex.: o app de outro computador salvou antes),
+  // a linha daqui adota esse ID em vez de virar duplicada.
+  const adotaveis = new Map();
+  state.lancamentos.forEach(m => {
+    if (base.has(m.id) || deles.has(m.id)) return;
+    const s = sigLanc(m);
+    if (!adotaveis.has(s)) adotaveis.set(s, []);
+    adotaveis.get(s).push(m);
+  });
+  deles.forEach((t, id) => {
+    const m = meus.get(id), b = base.get(id);
+    if (!m) {
+      if (b === undefined) {
+        const iguais = adotaveis.get(sigLanc(t));
+        if (iguais && iguais.length) iguais.shift().id = id;            // mesma linha, agora com ID
+        else { state.lancamentos.push(t); res.novos++; }                 // criado fora do app (ex.: robô)
+      }
+      // b existe e m não: foi excluído aqui no app → continua excluído
+    } else if (b !== undefined && sigLanc(m) === b && sigLanc(t) !== b) {
+      // alterado fora e intocado aqui → pega a versão da planilha
+      Object.assign(m, {data:t.data, tipo:t.tipo, categoria:t.categoria, valor:t.valor, conta:t.conta, obs:t.obs, status:t.status, recorrente:t.recorrente});
+      res.alterados++;
+    }
+  });
+  if (ext.temId) {
+    // excluído fora do app (ex.: "desfaz" no WhatsApp) e intocado aqui → remove
+    state.lancamentos = state.lancamentos.filter(m => {
+      if (deles.has(m.id)) return true;
+      const b = base.get(m.id);
+      if (b === undefined) return true;          // criado aqui e ainda não salvo
+      if (sigLanc(m) === b) { res.removidos++; return false; }
+      return true;                                // editado aqui → mantém
+    });
+  }
+  // Linhas SEM ID na planilha (ex.: digitadas direto no Excel): entra o que não existia quando o app leu
+  const semIdExt = new Map();
+  ext.lancs.filter(l => !ext.idsDoArquivo.has(l.id)).forEach(l => {
+    const s = sigLanc(l);
+    if (!semIdExt.has(s)) semIdExt.set(s, []);
+    semIdExt.get(s).push(l);
+  });
+  const baseSemId = state._baseSemId || new Map();
+  semIdExt.forEach((ls, s) => {
+    const extra = ls.length - (baseSemId.get(s) || 0);
+    for (let i = 0; i < extra; i++) { state.lancamentos.push(ls[i]); res.novos++; }
+  });
+  res.total = res.novos + res.alterados + res.removidos;
+  return res;
+}
+// Depois de gravar: tudo que está na memória agora está na planilha, com ID.
+async function marcarSincronizado(handle) {
+  state._base = new Map(state.lancamentos.map(l => [l.id, sigLanc(l)]));
+  state._baseSemId = new Map();
+  try { state._fileLastMod = (await handle.getFile()).lastModified; } catch(e) {}
+}
+function descreverJuncao(r) {
+  const p = [];
+  if (r.novos) p.push(`${r.novos} novo${r.novos>1?"s":""}`);
+  if (r.alterados) p.push(`${r.alterados} alterado${r.alterados>1?"s":""}`);
+  if (r.removidos) p.push(`${r.removidos} removido${r.removidos>1?"s":""}`);
+  return p.join(", ");
+}
+// Recarrega sozinho quando a planilha muda fora do app (ex.: robô lançou um gasto).
+// Só recarrega se não houver nada pendente aqui; se houver, avisa e junta ao salvar.
+let _verificandoPlanilha = false;
+async function verificarPlanilhaExterna() {
+  if (!supportsFS || document.hidden || state._salvando || _verificandoPlanilha) return;
+  if (state._fileLastMod == null) return;   // ainda não carregou da planilha nesta sessão
+  if (document.querySelector(".modal-bg.open")) return;
+  const ae = document.activeElement;
+  if (ae && ["INPUT","TEXTAREA","SELECT"].includes(ae.tagName)) return;
+  _verificandoPlanilha = true;
+  try {
+    const handle = await fsGetHandle();
+    if (!handle || !handle.queryPermission) return;
+    if ((await handle.queryPermission({mode:"read"})) !== "granted") return;
+    const f = await handle.getFile();
+    if (f.lastModified === state._fileLastMod) return;
+    if (state.dirty) {
+      if (state._avisoExterno !== f.lastModified) {
+        state._avisoExterno = f.lastModified;
+        toast("A planilha recebeu lançamentos novos. Ao salvar, junto tudo.");
+      }
+      return;
+    }
+    const antes = state.lancamentos.length;
+    await parseAndLoadBuffer(await f.arrayBuffer(), {lastModified: f.lastModified, manterVisao: true});
+    const diff = state.lancamentos.length - antes;
+    toast(diff > 0 ? `Planilha atualizada · ${diff} lançamento${diff>1?"s":""} novo${diff>1?"s":""}` : "Planilha atualizada");
+  } catch(e) { console.warn("Verificação da planilha falhou", e); }
+  finally { _verificandoPlanilha = false; }
+}
+window.addEventListener("focus", verificarPlanilhaExterna);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) verificarPlanilhaExterna(); });
+setInterval(verificarPlanilhaExterna, 30000);
+
+async function parseAndLoadBuffer(buf, opts = {}) {
   // cellDates:true faz SheetJS retornar objetos Date para células de data
   const wb = XLSX.read(buf, {type:"array", cellDates:true});
-  let lancs = [];
-  if (wb.Sheets["Lançamentos"]) {
-    // raw:true preserva Date objects e números; raw:false converte tudo para string (perde datas)
-    const rows = XLSX.utils.sheet_to_json(wb.Sheets["Lançamentos"], {header:1, raw:true});
-    let hdr = -1;
-    for (let i=0;i<Math.min(rows.length,20);i++) {
-      const r=rows[i];
-      if (r && String(r[0]).trim()==="Data" && String(r[3]).trim()==="Tipo") {hdr=i;break;}
-    }
-    if (hdr>=0) for (let i=hdr+1;i<rows.length;i++) {
-      const r=rows[i]; if(!r||!r[0]) continue;
-      let d=r[0];
-      if (d instanceof Date) {
-        // Ajuste de fuso: toISOString pode dar dia errado em UTC; usar local
-        const yr=d.getFullYear(), mo=String(d.getMonth()+1).padStart(2,"0"), dy=String(d.getDate()).padStart(2,"0");
-        d=`${yr}-${mo}-${dy}`;
-      } else if (typeof d==="number") {
-        // Número serial do Excel — converter via SheetJS
-        const jsDate = XLSX.SSF.parse_date_code(d);
-        if (!jsDate) continue;
-        d=`${jsDate.y}-${String(jsDate.m).padStart(2,"0")}-${String(jsDate.d).padStart(2,"0")}`;
-      } else if (typeof d==="string") {
-        if (/^\d{4}-\d{2}-\d{2}/.test(d)) d=d.slice(0,10);
-        else if (/^\d{1,2}\/\d{1,2}\/\d{4}/.test(d)) {const[dd,mm,yy]=d.split("/");d=yy+"-"+mm.padStart(2,"0")+"-"+dd.padStart(2,"0");}
-        else continue;
-      } else continue;
-      const tipo=String(r[3]||"").trim();
-      const cat=String(r[4]||"").trim();
-      const val=parseFloat(r[6])||0;  // 0 é válido (ex: Luz=0 em alguns meses)
-      const conta=String(r[7]||"Conta Corrente").trim();
-      const obs=String(r[8]||"").trim();
-      const status=r[9]||defaultStatusFor(d);
-      const rec=r[10]===true||r[10]==="Sim";
-      // Só pula se não tem tipo ou categoria; valor 0 é válido
-      if (!tipo||!cat) continue;
-      lancs.push({id:uid(),data:d,tipo,categoria:cat,valor:val,conta,obs,status,recorrente:rec,originalId:null});
-    }
-  }
+  const lidos = lerLancamentosDoWorkbook(wb);
+  const lancs = lidos.lancs;
+  // Foto do que está no arquivo — base para juntar, ao salvar, o que mudou fora do app
+  state._base = new Map(lancs.filter(l => lidos.idsDoArquivo.has(l.id)).map(l => [l.id, sigLanc(l)]));
+  state._baseSemId = new Map();
+  lancs.filter(l => !lidos.idsDoArquivo.has(l.id)).forEach(l => {
+    const s = sigLanc(l); state._baseSemId.set(s, (state._baseSemId.get(s) || 0) + 1);
+  });
+  state._fileLastMod = opts.lastModified != null ? opts.lastModified : null;
+  state._avisoExterno = null;
   const metas = {};
   if (wb.Sheets["Metas"]) {
     const rows = XLSX.utils.sheet_to_json(wb.Sheets["Metas"], {header:1});
@@ -2517,19 +2664,25 @@ async function parseAndLoadBuffer(buf) {
   state.catsOcultas = (state.catsOcultas||[]).filter(c => !nomesCartoes.includes(c));
   materializaRecorrentes();
   atualizarDoacaoAutomatica();
-  state.mes = todayYm(); setupAnoDropdown(); setupFilters(true); renderAll();
+  // Recarga automática (planilha mudou fora do app) mantém o mês e os filtros que você está vendo
+  if (!opts.manterVisao) state.mes = todayYm();
+  setupAnoDropdown(); setupFilters(!opts.manterVisao); renderAll();
   state.dirty = false; updateSaveLabel();  // acabou de ler da planilha; nada "sujo" ainda
   return lancs.length;
 }
 
 async function buildWorkbookBlob() {
   const wb=XLSX.utils.book_new();
-  const header=["Data","Ano","Mês","Tipo","Categoria","Grupo","Valor","Conta","Observação","Status","Recorrente"];
+  // Coluna L "ID": identificador fixo de cada lançamento (usado para juntar com o robô do WhatsApp)
+  const header=["Data","Ano","Mês","Tipo","Categoria","Grupo","Valor","Conta","Observação","Status","Recorrente","ID"];
   const data=[[],["Controle Financeiro — exportado em "+new Date().toLocaleDateString("pt-BR")],header];
   const sorted=[...state.lancamentos].sort((a,b)=>a.data.localeCompare(b.data));
-  sorted.forEach(l=>{const [y,m,d]=l.data.split("-").map(Number); data.push([new Date(y,m-1,d),y,m,l.tipo,l.categoria,catGrupo(l.categoria),l.valor,l.conta,l.obs||"",l.status,l.recorrente?"Sim":""]);});
+  // Data gravada como número de série do Excel calculado em UTC: o mesmo dia em qualquer fuso/aparelho
+  const serialExcel = (y,m,d) => (Date.UTC(y,m-1,d) - Date.UTC(1899,11,30)) / 86400000;
+  sorted.forEach(l=>{const [y,m,d]=l.data.split("-").map(Number); data.push([serialExcel(y,m,d),y,m,l.tipo,l.categoria,catGrupo(l.categoria),l.valor,l.conta,l.obs||"",l.status,l.recorrente?"Sim":"",l.id]);});
   const ws1=XLSX.utils.aoa_to_sheet(data);
-  ws1["!cols"]=[{wch:12},{wch:6},{wch:6},{wch:10},{wch:24},{wch:16},{wch:12},{wch:16},{wch:24},{wch:10},{wch:10}];
+  for (let r = 3; r < data.length; r++) { const c = ws1[XLSX.utils.encode_cell({r, c:0})]; if (c) c.z = "dd/mm/yyyy"; }
+  ws1["!cols"]=[{wch:12},{wch:6},{wch:6},{wch:10},{wch:24},{wch:16},{wch:12},{wch:16},{wch:24},{wch:10},{wch:10},{wch:16}];
   XLSX.utils.book_append_sheet(wb,ws1,"Lançamentos");
   const mdata=[[],["Metas por categoria"],["Categoria","Meta Mensal"]];
   // Inclui também cartões que só existem no metasRender (adicionados sem meta explícita)
@@ -2588,7 +2741,7 @@ async function doLoad() {
       try {
         const file = await handle.getFile();
         const buf = await file.arrayBuffer();
-        const n = await parseAndLoadBuffer(buf);
+        const n = await parseAndLoadBuffer(buf, {lastModified: file.lastModified});
         toast("Carregado · " + n + " lançamentos");
         updateFSLabels();
         return;
@@ -2606,7 +2759,7 @@ async function doLoad() {
       await fsSaveHandle(newHandle);
       const file = await newHandle.getFile();
       const buf = await file.arrayBuffer();
-      const n = await parseAndLoadBuffer(buf);
+      const n = await parseAndLoadBuffer(buf, {lastModified: file.lastModified});
       toast("Carregado · " + n + " lançamentos (arquivo lembrado)");
       updateFSLabels();
     } catch(e) {
@@ -2642,7 +2795,6 @@ async function doSave() {
       if (anterior > 0) state.metas[inp.dataset.cat] = anterior;
     }
   });
-  const blob = await buildWorkbookBlob();
   const filename = "Controle de Finanças.xlsx";
   if (supportsFS) {
     let handle = await fsGetHandle();
@@ -2662,17 +2814,34 @@ async function doSave() {
     if (handle) {
       const ok = await fsPerm(handle, "readwrite");
       if (!ok) { toast("Permissão de escrita negada"); return; }
+      state._salvando = true;
       try {
+        // Antes de gravar, junta o que mudou na planilha fora do app (robô do WhatsApp, outro PC)
+        let juncao = null;
+        try {
+          const atual = await handle.getFile();
+          if (atual.size > 0 && (state._fileLastMod == null || atual.lastModified !== state._fileLastMod)) {
+            const wbAtual = XLSX.read(await atual.arrayBuffer(), {type:"array", cellDates:true});
+            juncao = juntarAlteracoesExternas(wbAtual);
+            if (juncao.total) { try { setupFilters(); setupAnoDropdown(); } catch(e){} renderAll(); }
+          }
+        } catch(e) { console.warn("Não consegui juntar alterações externas", e); }
+        const blob = await buildWorkbookBlob();
         const w = await handle.createWritable();
         await w.write(blob); await w.close();
+        await marcarSincronizado(handle);
         state.dirty = false; updateSaveLabel();
-        toast("Salvo no arquivo"); return;
+        toast(juncao && juncao.total ? "Salvo · juntei da planilha: " + descreverJuncao(juncao) : "Salvo no arquivo");
+        return;
       } catch(e) {
         console.warn("Erro ao escrever no handle, caindo pra download", e);
+      } finally {
+        state._salvando = false;
       }
     }
   }
   // Fallback: download tradicional
+  const blob = await buildWorkbookBlob();
   downloadBlob(blob, filename);
   state.dirty = false; updateSaveLabel();
   toast("Download iniciado");
