@@ -616,7 +616,7 @@ button,input,select,textarea{font-family:inherit}
   <!-- KPIs do acerto -->
   <div class="kpi-grid" style="grid-template-columns:repeat(3,1fr);margin-bottom:20px">
     <div class="kpi"><div class="kpi-head"><div class="kpi-ic ic-blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></div><div class="label">Salário base</div></div><div class="value num" id="ac-salario">—</div></div>
-    <div class="kpi"><div class="kpi-head"><div class="kpi-ic ic-red"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M8 12h8"/></svg></div><div class="label">Total abatido</div></div><div class="value num" id="ac-abatido">—</div></div>
+    <div class="kpi"><div class="kpi-head"><div class="kpi-ic ic-red"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M8 12h8"/></svg></div><div class="label">Total paguei</div></div><div class="value num" id="ac-abatido">—</div></div>
     <div class="kpi"><div class="kpi-head"><div class="kpi-ic ic-emerald"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></div><div class="label">Líquido a receber</div></div><div class="value num" id="ac-liquido">—</div></div>
   </div>
 
@@ -655,11 +655,11 @@ button,input,select,textarea{font-family:inherit}
           <span class="num" id="res-salario" style="font-weight:600">—</span>
         </div>
         <div style="display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border-soft)">
-          <span style="font-size:14px;color:var(--bad)">( − ) Total abatido</span>
+          <span style="font-size:14px;color:var(--bad)">( − ) Paguei</span>
           <span class="num" id="res-abatido" style="font-weight:600;color:var(--bad)">—</span>
         </div>
         <div style="display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border-soft)">
-          <span style="font-size:14px;color:var(--good)">( + ) Total a receber</span>
+          <span style="font-size:14px;color:var(--good)">( + ) Me devem</span>
           <span class="num" id="res-receber" style="font-weight:600;color:var(--good)">—</span>
         </div>
         <div style="display:flex;justify-content:space-between;padding:14px 0;border-top:2px solid var(--border)">
@@ -690,7 +690,7 @@ button,input,select,textarea{font-family:inherit}
           <span style="width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--red-bg,#fee2e2)" id="icAbat">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2.5" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M8 12h8"/></svg>
           </span>
-          <span style="font-size:13px;font-weight:600;color:var(--text)" id="lblAbat">Abatimento</span>
+          <span style="font-size:13px;font-weight:600;color:var(--text)" id="lblAbat">Paguei</span>
           <span style="font-size:11px;color:var(--muted)">desconta do salário</span>
         </button>
         <button type="button" id="btnTipoRec" onclick="_setAcertoTipo('Recebivel')"
@@ -698,7 +698,7 @@ button,input,select,textarea{font-family:inherit}
           <span style="width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--green-bg,#dcfce7)" id="icRec">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2.5" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12h8"/></svg>
           </span>
-          <span style="font-size:13px;font-weight:600;color:var(--text)" id="lblRec">Recebível</span>
+          <span style="font-size:13px;font-weight:600;color:var(--text)" id="lblRec">Me devem</span>
           <span style="font-size:11px;color:var(--muted)">soma ao salário</span>
         </button>
       </div>
